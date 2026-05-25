@@ -17,11 +17,32 @@ from sklearn.preprocessing import MinMaxScaler
 
 
 # =========================================================
+# FIX MKL WARNING
+# =========================================================
+
+os.environ["MKL_NUM_THREADS"] = "1"
+
+
+# =========================================================
 # CREATE FOLDERS
 # =========================================================
 
-os.makedirs("../models", exist_ok=True)
-os.makedirs("../output", exist_ok=True)
+BASE_DIR = os.path.dirname(
+    os.path.dirname(
+        os.path.abspath(__file__)
+    )
+)
+
+DATA_DIR = os.path.join(BASE_DIR, "data")
+
+MODELS_DIR = os.path.join(BASE_DIR, "models")
+
+OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+
+
+os.makedirs(MODELS_DIR, exist_ok=True)
+
+os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 
 # =========================================================
@@ -30,12 +51,13 @@ os.makedirs("../output", exist_ok=True)
 
 print("LOADING DATA...")
 
+
 df = pd.read_excel(
-    "../data/als_recom.xlsx"
+    os.path.join(DATA_DIR, "als_recom.xlsx")
 )
 
 city_tier = pd.read_excel(
-    "../data/city_tier_mapping.xlsx"
+    os.path.join(DATA_DIR, "city_tier_mapping.xlsx")
 )
 
 print("DATA LOADED")
@@ -217,6 +239,7 @@ train_df['price_bucket'] = pd.cut(
 # =========================================================
 
 user_encoder = LabelEncoder()
+
 item_encoder = LabelEncoder()
 
 train_df['user_id'] = user_encoder.fit_transform(
@@ -479,7 +502,9 @@ def hybrid_recommendation(customer_no, top_n=3):
         result[score_columns]
     )
 
+    # =========================================================
     # FINAL SCORE
+    # =========================================================
 
     result['final_score'] = (
 
@@ -494,20 +519,56 @@ def hybrid_recommendation(customer_no, top_n=3):
         result['popularity_score'] * 0.10
     )
 
+    # =========================================================
+    # RECOMMENDATION STRENGTH TAG
+    # =========================================================
+
+    result['recommendation_strength'] = np.where(
+
+        result['final_score'] >= 0.80,
+        'Extremely strong recommendation',
+
+        np.where(
+
+            result['final_score'] >= 0.65,
+            'Strong recommendation',
+
+            np.where(
+
+                result['final_score'] >= 0.50,
+                'Good recommendation',
+
+                np.where(
+
+                    result['final_score'] >= 0.35,
+                    'Average recommendation',
+
+                    'Weak recommendation'
+                )
+            )
+        )
+    )
+
+    # =========================================================
     # REMOVE DUPLICATES
+    # =========================================================
 
     result = result.drop_duplicates(
         subset=['product_id']
     )
 
-    # TOP 3 PRODUCTS
+    # =========================================================
+    # TOP PRODUCTS
+    # =========================================================
 
     result = result.sort_values(
         by='final_score',
         ascending=False
     ).head(top_n)
 
+    # =========================================================
     # FINAL OUTPUT
+    # =========================================================
 
     result['customer_no'] = customer_no
 
@@ -518,7 +579,8 @@ def hybrid_recommendation(customer_no, top_n=3):
         'c_category',
         'tier',
         'price_bucket',
-        'final_score'
+        'final_score',
+        'recommendation_strength'
     ]]
 
     return result
@@ -544,6 +606,7 @@ for cust in all_users:
         )
 
         if rec_df is not None:
+
             recommendation_list.append(rec_df)
 
     except Exception as e:
@@ -565,14 +628,25 @@ if len(recommendation_list) > 0:
     print("\nFINAL RECOMMENDATION SHAPE:")
     print(final_recommendations.shape)
 
+    print("\nSAMPLE OUTPUT:")
+    print(final_recommendations.head(10))
+
     print("\nSAVING CSV...")
 
+    final_output_path = os.path.join(
+        OUTPUT_DIR,
+        "final_all_output.csv"
+    )
+
     final_recommendations.to_csv(
-        "../output/final_all_output.csv",
+        final_output_path,
         index=False
     )
 
-    print("CSV SAVED SUCCESSFULLY")
+    print("\nCSV SAVED AT:")
+    print(final_output_path)
+
+    print("\nCSV SAVED SUCCESSFULLY")
 
 else:
 
@@ -587,32 +661,68 @@ print("\nSAVING MODELS...")
 
 pickle.dump(
     als_model,
-    open("../models/als_model.pkl", "wb")
+    open(
+        os.path.join(
+            MODELS_DIR,
+            "als_model.pkl"
+        ),
+        "wb"
+    )
 )
 
 pickle.dump(
     bpr_model,
-    open("../models/bpr_model.pkl", "wb")
+    open(
+        os.path.join(
+            MODELS_DIR,
+            "bpr_model.pkl"
+        ),
+        "wb"
+    )
 )
 
 pickle.dump(
     user_encoder,
-    open("../models/user_encoder.pkl", "wb")
+    open(
+        os.path.join(
+            MODELS_DIR,
+            "user_encoder.pkl"
+        ),
+        "wb"
+    )
 )
 
 pickle.dump(
     item_encoder,
-    open("../models/item_encoder.pkl", "wb")
+    open(
+        os.path.join(
+            MODELS_DIR,
+            "item_encoder.pkl"
+        ),
+        "wb"
+    )
 )
 
 pickle.dump(
     product_lookup,
-    open("../models/product_lookup.pkl", "wb")
+    open(
+        os.path.join(
+            MODELS_DIR,
+            "product_lookup.pkl"
+        ),
+        "wb"
+    )
 )
 
 pickle.dump(
     popularity_df,
-    open("../models/popularity_df.pkl", "wb")
+    open(
+        os.path.join(
+            MODELS_DIR,
+            "popularity_df.pkl"
+        ),
+        "wb"
+    )
 )
 
 print("\nALL MODELS SAVED SUCCESSFULLY")
